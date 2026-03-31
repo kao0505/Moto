@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>MOTO Log</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        :root { --bg: #f2f2f7; --card: rgba(255,255,255,0.85); --text: #1c1c1e; --sub: #8e8e93; --accent: #007aff; --border: rgba(0,0,0,0.05); }
+        .theme-dark { --bg: #000; --card: rgba(28,28,30,0.8); --text: #fff; --sub: #a1a1a6; --accent: #0a84ff; --border: rgba(255,255,255,0.1); }
+        
+        @media (prefers-color-scheme: dark) {
+            :root:not(.theme-light) { --bg: #000; --card: rgba(28,28,30,0.8); --text: #fff; --sub: #a1a1a6; --accent: #0a84ff; --border: rgba(255,255,255,0.1); }
+        }
+
+        body { background-color: var(--bg); color: var(--text); transition: all 0.3s ease; font-family: -apple-system, system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
+        .glass { background: var(--card); backdrop-filter: blur(25px); border: 1px solid var(--border); border-radius: 30px; }
+        .ios-input { background: rgba(120,120,128,0.16); border: none; border-radius: 15px; padding: 14px; color: var(--text); width: 100%; outline: none; font-size: 16px; }
+        .btn-primary { background: var(--text); color: var(--bg); font-weight: 700; border-radius: 18px; transition: transform 0.1s; }
+        .btn-primary:active { transform: scale(0.96); }
+        .tab-btn { opacity: 0.4; transition: 0.2s; font-size: 14px; font-weight: 600; }
+        .tab-btn.active { opacity: 1; color: var(--accent); border-bottom: 2px solid var(--accent); }
+    </style>
+</head>
+<body class="p-6 pb-24">
+
+    <div class="flex justify-between items-center mb-4">
+        <h1 class="text-2xl font-black italic tracking-tighter">MOTO <span class="text-blue-500">.</span></h1>
+        <button onclick="toggleMenu('settings-panel')" class="w-10 h-10 glass flex items-center justify-center text-lg">⚙️</button>
+    </div>
+
+    <div id="settings-panel" class="glass hidden p-5 mb-6 space-y-4 text-sm shadow-xl">
+        <div class="flex justify-between items-center">
+            <span>外觀模式</span>
+            <select id="theme-select" onchange="updateTheme(this.value)" class="bg-transparent font-bold">
+                <option value="auto">跟隨系統</option>
+                <option value="light">淺色模式</option>
+                <option value="dark">深色模式</option>
+            </select>
+        </div>
+        <div class="flex gap-2">
+            <button onclick="exportData()" class="flex-1 py-2 bg-blue-500/10 text-blue-500 rounded-lg font-bold">備份資料</button>
+            <button onclick="importData()" class="flex-1 py-2 bg-orange-500/10 text-orange-500 rounded-lg font-bold">匯入資料</button>
+        </div>
+        <button onclick="resetApp()" class="w-full py-2 text-red-500 opacity-30 text-xs">重置 App</button>
+    </div>
+
+    <div class="flex flex-col items-center mb-8">
+        <label class="relative cursor-pointer mb-4">
+            <div id="photo-preview" class="w-40 h-40 rounded-full border-4 border-white/10 overflow-hidden bg-zinc-500/10 shadow-2xl">
+                <div class="w-full h-full flex items-center justify-center text-xs opacity-30 text-center px-4 font-medium">點擊更換照片</div>
+            </div>
+            <input type="file" class="hidden" accept="image/*" onchange="handleImage(this)">
+            <div class="absolute bottom-1 right-1 w-10 h-10 bg-blue-500 rounded-full border-4 border-[var(--bg)] flex items-center justify-center text-white text-xs">📷</div>
+        </label>
+        <input type="text" id="bike-name" oninput="saveData()" placeholder="我的愛駒名稱" class="bg-transparent text-2xl font-black text-center w-full focus:outline-none placeholder:opacity-20">
+    </div>
+
+    <div class="grid grid-cols-2 gap-4 mb-6">
+        <div class="glass p-5">
+            <div class="text-[10px] text-[var(--sub)] font-bold uppercase mb-2">平均油耗</div>
+            <div class="flex items-baseline gap-1">
+                <span id="stat-fuel" class="text-3xl font-black">--</span>
+                <span class="text-xs opacity-40">km/L</span>
+            </div>
+            <div id="fuel-trend" class="text-[10px] mt-2 font-bold"></div>
+        </div>
+        <div class="glass p-5">
+            <div class="text-[10px] text-[var(--sub)] font-bold uppercase mb-2">最近提醒</div>
+            <div id="next-maint-name" class="text-sm font-bold truncate opacity-80">無計畫</div>
+            <div id="next-maint-countdown" class="text-[10px] text-blue-500 font-black mt-2 tracking-widest">--- KM LEFT</div>
+        </div>
+    </div>
+
+    <div class="glass p-6 min-h-[350px]">
+        <div class="flex gap-6 mb-6">
+            <button onclick="switchTab('maint')" id="tab-maint" class="tab-btn active pb-1">保養紀錄</button>
+            <button onclick="switchTab('fuel')" id="tab-fuel" class="tab-btn pb-1">加油紀錄</button>
+        </div>
+        <div id="list-container" class="space-y-4"></div>
+    </div>
+
+    <button onclick="openModal()" class="fixed bottom-8 right-8 w-16 h-16 bg-blue-600 text-white rounded-full shadow-2xl flex items-center justify-center text-4xl font-light active:scale-90 transition-transform">+</button>
+
+    <div id="modal" class="fixed inset-0 hidden items-end sm:items-center justify-center p-0 sm:p-6 z-50 bg-black/70 backdrop-blur-sm">
+        <div class="glass w-full max-w-md p-8 rounded-t-[40px] sm:rounded-[40px] space-y-6">
+            <div class="flex justify-between items-center">
+                <h2 class="text-xl font-bold">新增紀錄</h2>
+                <button onclick="closeModal()" class="text-2xl opacity-20">&times;</button>
+            </div>
+            <select id="rec-type" class="ios-input font-bold" onchange="renderModalFields()">
+                <option value="fuel">⛽ 加油記錄</option>
+                <option value="maint">🔧 保養/耗材</option>
+            </select>
+            <div id="modal-fields" class="space-y-4"></div>
+            <button onclick="submitRecord()" class="w-full py-5 btn-primary shadow-lg">儲存並關閉</button>
+        </div>
+    </div>
+
+    <script>
+        // ... (保持原本強大的 JavaScript 邏輯，並確保預設值正確) ...
+        let state = { theme: 'auto', bikeName: "", photo: null, odometer: 0, records: [] };
+        let currentTab = 'maint';
+
+        window.onload = () => {
+            const data = localStorage.getItem('motolog_pro_data');
+            if (data) state = JSON.parse(data);
+            applyTheme(state.theme);
+            renderUI();
+        };
+
+        function renderUI() {
+            document.getElementById('bike-name').value = state.bikeName || "";
+            if (state.photo) document.getElementById('photo-preview').innerHTML = `<img src="${state.photo}" class="w-full h-full object-cover">`;
+            
+            // 油耗計算
+            const fuelRecs = state.records.filter(r => r.type === 'fuel').sort((a,b) => b.odo - a.odo);
+            if (fuelRecs.length >= 2) {
+                const latest = fuelRecs[0];
+                const prev = fuelRecs[1];
+                const cons = ((latest.odo - prev.odo) / latest.val).toFixed(1);
+                document.getElementById('stat-fuel').innerText = cons;
+                if (fuelRecs.length >= 3) {
+                    const oldCons = ((prev.odo - fuelRecs[2].odo) / prev.val).toFixed(1);
+                    document.getElementById('fuel-trend').innerText = cons >= oldCons ? '↑ 較上次省油' : '↓ 油耗增加';
+                    document.getElementById('fuel-trend').className = cons >= oldCons ? 'text-[10px] mt-2 font-bold text-green-500' : 'text-[10px] mt-2 font-bold text-red-500';
+                }
+            }
+
+            // 保養倒數
+            const maintRecs = state.records.filter(r => r.type === 'maint');
+            if (maintRecs.length > 0) {
+                const next = maintRecs.sort((a,b) => a.next - b.next).find(r => r.next > (state.odometer || 0));
+                if (next) {
+                    document.getElementById('next-maint-name').innerText = next.name;
+                    document.getElementById('next-maint-countdown').innerText = `${next.next - state.odometer} KM LEFT`;
+                }
+            }
+            switchTab(currentTab);
+        }
+
+        // --- 功能與原本一致 ---
+        function switchTab(type) {
+            currentTab = type;
+            document.getElementById('tab-maint').className = type === 'maint' ? 'tab-btn active pb-1' : 'tab-btn pb-1';
+            document.getElementById('tab-fuel').className = type === 'fuel' ? 'tab-btn active pb-1' : 'tab-btn pb-1';
+            const list = document.getElementById('list-container');
+            const filtered = state.records.filter(r => r.type === type).sort((a,b) => b.odo - a.odo);
+            list.innerHTML = filtered.map(r => `
+                <div class="flex justify-between items-center p-4 bg-zinc-500/5 rounded-2xl border border-white/5">
+                    <div>
+                        <div class="font-bold text-sm text-[var(--text)]">${r.type === 'fuel' ? r.val + ' L' : r.name}</div>
+                        <div class="text-[9px] opacity-40">${r.date}</div>
+                    </div>
+                    <div class="text-right">
+                        <div class="text-sm font-bold opacity-80">${r.odo} km</div>
+                        ${r.next ? `<div class="text-[9px] text-blue-500 font-bold">NEXT: ${r.next}</div>` : ''}
+                    </div>
+                </div>`).join('');
+            if(filtered.length === 0) list.innerHTML = `<div class="text-center py-16 opacity-20 text-xs">尚無紀錄</div>`;
+        }
+
+        function handleImage(input) { if (input.files[0]) { const r = new FileReader(); r.onload = (e) => { state.photo = e.target.result; renderUI(); saveData(); }; r.readAsDataURL(input.files[0]); } }
+        function openModal() { document.getElementById('modal').style.display = 'flex'; renderModalFields(); }
+        function closeModal() { document.getElementById('modal').style.display = 'none'; }
+        function toggleMenu(id) { document.getElementById(id).classList.toggle('hidden'); }
+        function renderModalFields() {
+            const t = document.getElementById('rec-type').value;
+            const c = document.getElementById('modal-fields');
+            c.innerHTML = t === 'fuel' ? 
+                `<input type="number" id="m-odo" class="ios-input" placeholder="加油里程 (km)" inputmode="numeric"><input type="number" id="m-val" class="ios-input" placeholder="加了多少公升 (L)" inputmode="decimal">` :
+                `<input type="text" id="m-name" class="ios-input" placeholder="保養項目 (如:機油)"><input type="number" id="m-odo" class="ios-input" placeholder="更換里程 (km)" inputmode="numeric"><input type="number" id="m-cycle" class="ios-input" placeholder="週期 (如:1000)" inputmode="numeric">`;
+        }
+        function submitRecord() {
+            const t = document.getElementById('rec-type').value;
+            const o = parseInt(document.getElementById('m-odo').value);
+            if (!o) return;
+            const nr = { type: t, odo: o, date: new Date().toLocaleDateString() };
+            if (t === 'fuel') nr.val = parseFloat(document.getElementById('m-val').value);
+            else { nr.name = document.getElementById('m-name').value; nr.next = o + parseInt(document.getElementById('m-cycle').value); }
+            state.records.push(nr); state.odometer = Math.max(state.odometer, o);
+            saveData(); renderUI(); closeModal();
+        }
+        function saveData() { state.bikeName = document.getElementById('bike-name').value; localStorage.setItem('motolog_pro_data', JSON.stringify(state)); }
+        function updateTheme(v) { state.theme = v; applyTheme(v); saveData(); }
+        function applyTheme(v) { document.documentElement.classList.remove('theme-dark', 'theme-light'); if(v !== 'auto') document.documentElement.classList.add(`theme-${v}`); }
+        function exportData() { const s = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(state)); const a = document.createElement('a'); a.setAttribute("href", s); a.setAttribute("download", "moto_backup.json"); a.click(); }
+        function importData() { const i = document.createElement('input'); i.type = 'file'; i.onchange = e => { const f = e.target.files[0]; const r = new FileReader(); r.onload = ev => { state = JSON.parse(ev.target.result); saveData(); location.reload(); }; r.readAsText(f); }; i.click(); }
+        function resetApp() { if(confirm("確定重置？資料將清空！")) { localStorage.clear(); location.reload(); } }
+    </script>
+</body>
+</html>
