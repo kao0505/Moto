@@ -100,13 +100,23 @@
     </div>
 
     <script>
-        // ... (保持原本強大的 JavaScript 邏輯，並確保預設值正確) ...
         let state = { theme: 'auto', bikeName: "", photo: null, odometer: 0, records: [] };
         let currentTab = 'maint';
 
         window.onload = () => {
             const data = localStorage.getItem('motolog_pro_data');
             if (data) state = JSON.parse(data);
+            
+            // 確保每筆歷史資料都有唯一 id
+            let hasNewId = false;
+            state.records.forEach(r => {
+                if (!r.id) {
+                    r.id = Date.now() + Math.random();
+                    hasNewId = true;
+                }
+            });
+            if (hasNewId) saveData();
+
             applyTheme(state.theme);
             renderUI();
         };
@@ -127,6 +137,9 @@
                     document.getElementById('fuel-trend').innerText = cons >= oldCons ? '↑ 較上次省油' : '↓ 油耗增加';
                     document.getElementById('fuel-trend').className = cons >= oldCons ? 'text-[10px] mt-2 font-bold text-green-500' : 'text-[10px] mt-2 font-bold text-red-500';
                 }
+            } else {
+                document.getElementById('stat-fuel').innerText = '--';
+                document.getElementById('fuel-trend').innerText = '';
             }
 
             // 保養倒數
@@ -136,30 +149,56 @@
                 if (next) {
                     document.getElementById('next-maint-name').innerText = next.name;
                     document.getElementById('next-maint-countdown').innerText = `${next.next - state.odometer} KM LEFT`;
+                } else {
+                    document.getElementById('next-maint-name').innerText = "無計畫";
+                    document.getElementById('next-maint-countdown').innerText = "--- KM LEFT";
                 }
+            } else {
+                document.getElementById('next-maint-name').innerText = "無計畫";
+                document.getElementById('next-maint-countdown').innerText = "--- KM LEFT";
             }
             switchTab(currentTab);
         }
 
-        // --- 功能與原本一致 ---
         function switchTab(type) {
             currentTab = type;
             document.getElementById('tab-maint').className = type === 'maint' ? 'tab-btn active pb-1' : 'tab-btn pb-1';
             document.getElementById('tab-fuel').className = type === 'fuel' ? 'tab-btn active pb-1' : 'tab-btn pb-1';
             const list = document.getElementById('list-container');
             const filtered = state.records.filter(r => r.type === type).sort((a,b) => b.odo - a.odo);
+            
             list.innerHTML = filtered.map(r => `
-                <div class="flex justify-between items-center p-4 bg-zinc-500/5 rounded-2xl border border-white/5">
+                <div class="flex justify-between items-center p-4 bg-zinc-500/5 rounded-2xl border border-white/5 group">
                     <div>
                         <div class="font-bold text-sm text-[var(--text)]">${r.type === 'fuel' ? r.val + ' L' : r.name}</div>
                         <div class="text-[9px] opacity-40">${r.date}</div>
                     </div>
-                    <div class="text-right">
-                        <div class="text-sm font-bold opacity-80">${r.odo} km</div>
-                        ${r.next ? `<div class="text-[9px] text-blue-500 font-bold">NEXT: ${r.next}</div>` : ''}
+                    <div class="flex items-center gap-3">
+                        <div class="text-right">
+                            <div class="text-sm font-bold opacity-80">${r.odo} km</div>
+                            ${r.next ? `<div class="text-[9px] text-blue-500 font-bold">NEXT: ${r.next}</div>` : ''}
+                        </div>
+                        <button onclick="deleteRecord(${r.id})" class="text-xs text-red-500/40 hover:text-red-500 p-1 transition-colors" title="刪除紀錄">🗑️</button>
                     </div>
                 </div>`).join('');
             if(filtered.length === 0) list.innerHTML = `<div class="text-center py-16 opacity-20 text-xs">尚無紀錄</div>`;
+        }
+
+        // 刪除單筆紀錄邏輯
+        function deleteRecord(id) {
+            if (confirm("確定要刪除這筆紀錄嗎？")) {
+                state.records = state.records.filter(r => r.id !== id);
+                
+                // 重新計算目前最大里程數，確保儀表板里程與保養計算正常
+                if (state.records.length > 0) {
+                    state.odometer = Math.max(...state.records.map(r => r.odo));
+                } else {
+                    state.odometer = 0;
+                }
+
+                saveData();
+                renderUI();
+            }
         }
 
         function handleImage(input) { if (input.files[0]) { const r = new FileReader(); r.onload = (e) => { state.photo = e.target.result; renderUI(); saveData(); }; r.readAsDataURL(input.files[0]); } }
@@ -177,7 +216,7 @@
             const t = document.getElementById('rec-type').value;
             const o = parseInt(document.getElementById('m-odo').value);
             if (!o) return;
-            const nr = { type: t, odo: o, date: new Date().toLocaleDateString() };
+            const nr = { id: Date.now(), type: t, odo: o, date: new Date().toLocaleDateString() };
             if (t === 'fuel') nr.val = parseFloat(document.getElementById('m-val').value);
             else { nr.name = document.getElementById('m-name').value; nr.next = o + parseInt(document.getElementById('m-cycle').value); }
             state.records.push(nr); state.odometer = Math.max(state.odometer, o);
